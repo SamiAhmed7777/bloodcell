@@ -1,0 +1,83 @@
+namespace bloodcell
+@derive(Copy, Eq, Show)
+pub enum Op { Add, Subtract, Multiply, Divide }
+@derive(Copy, Eq, Show)
+pub enum Cell { Empty, Number(i64), Formula { op: Op, left: u64, right: u64 } }
+@derive(Copy, Eq, Show)
+pub enum Error { Bounds, Empty, Cycle, DivideByZero, Overflow }
+pub struct Sheet { cells: Vec<Cell> }
+pub fn create(count: u64) -> Sheet fails { Error } {
+    if count == 0 || count > 256 { fail .Bounds }
+    Sheet { cells: Vec.filled(count, .Empty) }
+}
+pub fn set(mut s: Sheet, index: u64, cell: Cell) -> () fails { Error } {
+    if index >= s.cells.len() { fail .Bounds }
+    if cell is .Formula { op: _, left, right } {
+        if left >= s.cells.len() || right >= s.cells.len() { fail .Bounds }
+    }
+    s.cells[index] = cell
+}
+priv fn calculate(op: Op, a: i64, b: i64) -> i64 fails { Error } {
+    // Bounds ensure exact arithmetic without native overflow or trapping.
+    let bound = 1000000000i64
+    if a < -bound || a > bound || b < -bound || b > bound { fail .Overflow }
+    let value = match op {
+        .Add => a + b,
+        .Subtract => a - b,
+        .Multiply => a * b,
+        .Divide => { if b == 0 { fail .DivideByZero }; a / b },
+    }
+    if value < -bound || value > bound { fail .Overflow }
+    value
+}
+priv fn visit(s: Sheet, mut visiting: Vec<bool>, mut cache: Vec<Option<i64>>, index: u64) -> i64 fails { Error } {
+    if visiting[index] { fail .Cycle }
+    if cache[index] is .Some(v) { return v }
+    visiting[index] = true
+    let value = match s.cells[index] {
+        .Empty => fail .Empty,
+        .Number(v) => { if v < -1000000000 || v > 1000000000 { fail .Overflow }; v },
+        .Formula { op, left, right } => {
+            let a = visit(s, mut visiting, mut cache, left)?
+            let b = visit(s, mut visiting, mut cache, right)?
+            calculate(op, a, b)?
+        },
+    }
+    visiting[index] = false
+    cache[index] = .Some(value)
+    value
+}
+pub fn evaluate(s: Sheet, index: u64) -> i64 fails { Error } {
+    if index >= s.cells.len() { fail .Bounds }
+    let visiting = Vec.filled(s.cells.len(), false)
+    let cache: Vec<Option<i64>> = Vec.filled(s.cells.len(), .None)
+    visit(s, mut visiting, mut cache, index)?
+}
+test "formulas update after a cell edit" {
+    let s = create(4)?
+    set(mut s, 0, .Number(8))?
+    set(mut s, 1, .Number(2))?
+    set(mut s, 2, .Formula { op: .Add, left: 0, right: 1 })?
+    set(mut s, 3, .Formula { op: .Multiply, left: 2, right: 1 })?
+    assert evaluate(s, 3)? == 20
+    set(mut s, 0, .Number(3))?
+    assert evaluate(s, 3)? == 10
+}
+test "cycles and missing cells fail instead of returning incorrect numbers" {
+    let s = create(2)?
+    assert (try evaluate(s, 0)).is_err()
+    set(mut s, 0, .Formula { op: .Add, left: 1, right: 1 })?
+    set(mut s, 1, .Formula { op: .Add, left: 0, right: 0 })?
+    assert (try evaluate(s, 0)).is_err()
+}
+test "division by zero and range limits rejected" {
+    let s = create(3)?
+    set(mut s, 0, .Number(1000000000))?
+    set(mut s, 1, .Number(0))?
+    set(mut s, 2, .Formula { op: .Divide, left: 0, right: 1 })?
+    assert (try evaluate(s, 2)).is_err()
+    set(mut s, 1, .Number(2))?
+    set(mut s, 2, .Formula { op: .Multiply, left: 0, right: 1 })?
+    assert (try evaluate(s, 2)).is_err()
+    assert (try set(mut s, 3, .Number(1))).is_err()
+}
