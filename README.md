@@ -16,11 +16,11 @@ blood lint
 blood test --engine vm
 ```
 
-The source includes 3 executable VM tests demonstrating the public API, including failure cases.
+The original source has 3 executable VM tests; this draft adds 5 authored integration tests, not run in the authoring workspace.
 
 ## Scope and next steps
 
-No A1 addressing, formula text parser, UI, floats, CSV files or XLSX yet. Use upstream csv for import/export; current integer range is ±1,000,000,000 and division truncates.
+Rectangular workbooks (up to 256 cells) have versioned lossless snapshots, with formula references retained and validated. Heritage owns historical backup and recovery, with explicit expected revision. Strict numeric-only CSV import and value-only export reuse upstream csv; no formula execution from input. CSV accepts canonical integers or empty cells, preserves rectangular shape and rejects malformed/ragged/textual rows. Current integer range is ±1,000,000,000 and division truncates. CSV exports evaluated values, not formulas. No A1 addressing, formula text parser, UI, floats or XLSX yet. Real disk/process restart through Heritage remains unverified. Compiler check/lint/VM/native using pinned Blood 0.0.27 and exact dependency lock are required before merge.
 
 This is a pre-alpha application core, not a production service. The Blood compiler and dependencies are themselves pre-alpha. The project does not duplicate existing generic upstream packages.
 
